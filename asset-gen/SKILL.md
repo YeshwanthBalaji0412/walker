@@ -91,6 +91,12 @@ victory_celebration volleyball wait walk warm_up wave_goodbye_01/02
 
 Each generation costs real money, so confirm with the user before generating. Quick reference: texture/simple sprite (Grok) 2¢ · character/ref (Gemini 1K) 7¢ · background 2¢ (Grok) or 10¢ (Gemini 2K) · full 3D asset 37¢ (7¢ image + 30¢ GLB) · rigged character walk/idle/attack ≈ 92¢.
 
+### Budget
+
+The user can cap spend with `ASSET_GEN_BUDGET_CENTS` (e.g. `200`), set next to their API keys. A paid call that would take the ledger's total over it is refused before anything is charged, with `Budget: this call costs 7¢; 195¢ of 200¢ spent, 5¢ left.` The `ledger` command shows what is left; `resume` is never refused.
+
+The budget is the user's decision. When a call is refused, stop generating and ask them: never set, raise or unset the variable, edit or move the ledger, or run from another directory to get past it. Calls running in parallel can each pass the check before the others are recorded, so go one at a time when little is left.
+
 ## Output and logging
 
 Each command prints JSON to stdout: `{"ok": true, "path": "...", "cost_cents": 7}`. Progress goes to stderr — redirect it to a temp file and read only on failure to keep context clean:

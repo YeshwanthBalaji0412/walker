@@ -12,12 +12,15 @@ Subcommands:
 
 Output: JSON to stdout (`ledger` prints Markdown). Progress to stderr.
 Every call that saves a file or spends money appends a record to the ledger.
+ASSET_GEN_BUDGET_CENTS, if set, refuses a paid call that would take the ledger's
+total over it.
 """
 
 import argparse
 import base64
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -74,6 +77,40 @@ def result_json(ok: bool, path: str | None = None, cost_cents: int = 0, error: s
     print(json.dumps(d))
     if _ARGS is not None and (ok or cost_cents):
         ledger.append(_ledger_record(_ARGS, d))
+
+
+BUDGET_VAR = "ASSET_GEN_BUDGET_CENTS"
+
+
+def _budget_cents() -> int | None:
+    """The user's spend budget, or None when unset. Raises ValueError if it is not whole cents."""
+    raw = os.environ.get(BUDGET_VAR, "").strip()
+    if not raw:
+        return None
+    if not raw.isdecimal():
+        raise ValueError(f"{BUDGET_VAR} must be a whole number of cents (200 = $2.00), got {raw!r}")
+    return int(raw)
+
+
+def _check_budget(cost: int) -> None:
+    """Exit before a paid call that would take recorded spend over the budget.
+
+    Parallel calls can each pass before either is recorded, so spend can overshoot
+    by at most the price of the calls in flight.
+    """
+    try:
+        budget = _budget_cents()
+        if budget is None:
+            return
+        spent = ledger.spent(ledger.read()) if ledger.LEDGER_PATH.exists() else 0
+    except (OSError, ValueError) as e:
+        result_json(False, error=f"Budget check failed, no call made: {e}")
+        sys.exit(1)
+    if spent + cost > budget:
+        result_json(False, error=(
+            f"Budget: this call costs {cost}¢; {spent}¢ of {budget}¢ spent, {max(budget - spent, 0)}¢ left. "
+            f"Ask the user to raise {BUDGET_VAR}."))
+        sys.exit(1)
 
 
 def _ledger_record(args, result: dict) -> dict:
@@ -230,6 +267,8 @@ def cmd_image(args):
             sys.exit(1)
         cost = GROK_COST
 
+    _check_budget(cost)
+
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
 
@@ -246,6 +285,8 @@ def cmd_image(args):
 
 def cmd_video(args):
     cost = args.duration * VIDEO_COST_PER_SEC
+    _check_budget(cost)
+
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
 
@@ -313,6 +354,7 @@ def cmd_glb(args):
         sys.exit(1)
 
     preset = _resolve_preset(args.quality)
+    _check_budget(preset["cost_cents"])
 
     face_limit = args.face_limit if args.quality == "default" else preset["face_limit"]
 
@@ -362,6 +404,7 @@ def cmd_rig(args):
 
     preset = _resolve_preset(args.quality)
     total_cost = preset["cost_cents"] + RIG_COST_CENTS
+    _check_budget(total_cost)
 
     face_limit = args.face_limit if args.quality == "default" else preset["face_limit"]
 
@@ -443,6 +486,8 @@ def cmd_retarget(args):
     if not rig_task_id or rigged_sidecar.get("kind") != "rig":
         result_json(False, error=f"Sidecar for {rigged} is not a rig output")
         sys.exit(1)
+
+    _check_budget(RETARGET_COST_CENTS)
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -564,7 +609,16 @@ def cmd_ledger(args):
     if not path.exists():
         print(f"No ledger at {path}: nothing has been generated from this directory.", file=sys.stderr)
         sys.exit(1)
-    print(ledger.render(ledger.read(path)))
+    records = ledger.read(path)
+    print(ledger.render(records))
+    try:
+        budget = _budget_cents()
+    except ValueError as e:
+        print(f"WARNING: {e}", file=sys.stderr)
+        return
+    if budget is not None:
+        spent = ledger.spent(records)
+        print(f"Budget: {budget}¢ · spent {spent}¢ · left {max(budget - spent, 0)}¢")
 
 
 def main():
