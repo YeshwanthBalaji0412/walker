@@ -81,11 +81,11 @@ victory_celebration volleyball wait walk warm_up wave_goodbye_01/02
 ### Tripo3D operations (important — avoids double-charging)
 
 - Jobs routinely sit at 99% with empty output for minutes. Let the default timeout run.
-- A timeout in `glb`/`rig`/`retarget` does **not** mean server failure. The task id is already saved in the `<output>.tripo.json` sidecar. **Do not resubmit — that double-charges.** Resume for free instead:
+- A timeout in `glb`/`rig`/`retarget` does **not** mean server failure. The task id is already saved in the `<output>.tripo.json` sidecar. **Do not resubmit — that double-charges.** Resume instead:
   ```bash
   python3 ${ASSET_GEN_SKILL_DIR}/tools/asset_gen.py resume -o model.glb
   ```
-  Safe to re-run; it no-ops once complete. Delete the sidecar to force a cold start.
+  Finished steps are never charged twice; a `rig` that stopped before its rigging step pays that step's 25¢ on resume. If a job was killed before reporting, resume also records its charge. Safe to re-run; it no-ops once complete. Delete the sidecar to force a cold start.
 
 ## Costs
 
